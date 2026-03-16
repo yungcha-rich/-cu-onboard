@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CU Commercial - Team Briefing</title>
+<style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#F4F6F9;color:#1F2937}</style>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://cdn.jsdelivr.net/npm/react-is@18.2.0/umd/react-is.production.min.js"></script>
+<script crossorigin src="https://cdn.jsdelivr.net/npm/recharts@2.12.7/umd/Recharts.min.js"></script>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useMemo } = React;
+const { BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, CartesianGrid, PieChart, Pie, Cell } = Recharts;
+
+// STORAGE - Google Sheets
+const GURL="https://script.google.com/macros/s/AKfycbwfn5lwe1F_CybkafacAc_WziFZZoAhJomKyAHtarYeTkEl4V4fuy_3u94Aq-MVMHJjwQ/exec";
+const sto={
+  async get(k){try{const r=await fetch(GURL+"?key="+encodeURIComponent(k));const d=await r.json();if(d.value!=null){localStorage.setItem(k,d.value);return{key:k,value:d.value}}}catch(e){}const v=localStorage.getItem(k);return v?{key:k,value:v}:null},
+  async set(k,v){localStorage.setItem(k,v);try{await fetch(GURL,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({key:k,value:v})})}catch(e){}return{key:k,value:v}}
+};
+
+  ResponsiveContainer, CartesianGrid, PieChart, Pie, Cell
+} from "recharts";
+
+const STORAGE_KEY = "cu-brf-v4";
+const PASS_KEY = "cu-brf-pass-v4";
+const CD_CODE = "cd2026";
+const ADMIN_CODE = "admin2026";
+
+const TEAM_DATA = [
+  { name: "김대환", title: "차장", role: "NAM", segment: "INDU" },
+  { name: "김주희", title: "과장", role: "CCS", segment: "HOCO - Appliance" },
+  { name: "남동호", title: "부장", role: "NAM", segment: "HOCO" },
+  { name: "남우진", title: "대리", role: "CCS", segment: "HOCO - Appliance" },
+  { name: "박유경", title: "차장", role: "NAM", segment: "Healthcare" },
+  { name: "손고운", title: "차장", role: "CCS", segment: "INDU - Industrial Equipment" },
+  { name: "신상준", title: "부장", role: "SAM", segment: "INDU - Energy Storage" },
+  { name: "안형우", title: "부장", role: "SAM", segment: "HOCO - Appliances" },
+  { name: "윤지영", title: "차장", role: "CCS", segment: "Healthcare" },
+  { name: "이민창", title: "부장", role: "SAM", segment: "INDU - Industrial Equipment" },
+  { name: "이주희", title: "차장", role: "BDM", segment: "SIFE" },
+  { name: "조기석", title: "이사", role: "TS", segment: "Medical" },
+  { name: "조영래", title: "부장", role: "SAM", segment: "HOCO - Appliance" },
+];
+
+const EMPTY_PROJ = { pname: "", amount: "", client: "", cert: "", timingYear: "", timingMonth: "" };
+const EMPTY_CLIENT = { cname: "", level: "", contact: "", risk: "" };
+const DEFAULT_COMPS = [
+  { cname: "UL", situation: "", countermeasure: "" },
+  { cname: "TUV", situation: "", countermeasure: "" },
+  { cname: "Intertek", situation: "", countermeasure: "" },
+];
+
+const makeEmpty = () => ({
+  name: "", title: "", role: "", joinDate: "", segment: "",
+  strengths: "", commStyle: "", cdNote: "",
+  fy24Actual: "", fy25Actual: "", fy25Target: "", fy26Target: "",
+  sharePercent: "",
+  outlook1y: "", outlook3y: "",
+  projects: [0,0,0,0,0].map(() => ({ ...EMPTY_PROJ })),
+  pipeline: [0,0,0,0,0].map(() => ({ ...EMPTY_PROJ })),
+  clients: [0,0,0,0,0].map(() => ({ ...EMPTY_CLIENT })),
+  competitors: DEFAULT_COMPS.map(c => ({ ...c })),
+  issues: "", stopDoing: "",
+  requests: "", selfIntro: "",
+  lastUpdated: "",
+});
+
+function seedOne(p, td) {
+  return {
+    ...p,
+    name: p.name || td.name,
+    title: p.title || td.title,
+    role: p.role || td.role,
+    segment: p.segment || td.segment,
+    competitors: Array.isArray(p.competitors) && p.competitors.length === 3 ? p.competitors : DEFAULT_COMPS.map(c => ({ ...c })),
+    clients: Array.isArray(p.clients) ? p.clients : [0,0,0,0,0].map(() => ({ ...EMPTY_CLIENT })),
+    projects: Array.isArray(p.projects) ? p.projects : [0,0,0,0,0].map(() => ({ ...EMPTY_PROJ })),
+    pipeline: Array.isArray(p.pipeline) ? p.pipeline : [0,0,0,0,0].map(() => ({ ...EMPTY_PROJ })),
+  };
+}
+function seedAll(arr) { return arr.map((p, i) => TEAM_DATA[i] ? seedOne(p, TEAM_DATA[i]) : p); }
+
+const T = {
+  bg: "#F4F6F9", surface: "#FFFFFF", surfaceAlt: "#F9FAFB",
+  nav: "#1B2A4A", navText: "#C5CDE0",
+  border: "#E2E6ED", borderLight: "#EEF0F4",
+  accent: "#2563EB", accentLight: "#DBEAFE",
+  gold: "#D97706", goldLight: "#FEF3C7",
+  green: "#059669", greenLight: "#D1FAE5",
+  red: "#DC2626", redLight: "#FEE2E2",
+  purple: "#7C3AED", purpleLight: "#EDE9FE",
+  text: "#1F2937", textDim: "#6B7280", textMuted: "#9CA3AF",
+};
+const ff = "system-ui, -apple-system, sans-serif";
+const PC = ["#2563EB","#D97706","#059669","#7C3AED","#EC4899","#14B8A6","#F97316","#6366F1","#EF4444","#06B6D4","#8B5CF6","#F59E0B","#10B981"];
+
+function Tag({ children, color = T.accent, bg = T.accentLight }) {
+  return <span style={{ display: "inline-block", padding: "2px 10px", borderRadius: 5, fontSize: 11, fontWeight: 600, color, background: bg }}>{children}</span>;
+}
+
+function KPI({ label, value, sub, color = T.accent }) {
+  return (
+    <div style={{ padding: "14px 18px", background: T.surface, borderRadius: 10, border: "1px solid " + T.border, minWidth: 120, flex: "1 1 120px" }}>
+      <div style={{ fontSize: 10, color: T.textMuted, fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: 5 }}>{label}</div>
+      <div style={{ fontSize: 22, fontWeight: 800, color, letterSpacing: "-0.02em" }}>{value}</div>
+      {sub && <div style={{ fontSize: 11, color: T.textDim, marginTop: 3 }}>{sub}</div>}
+    </div>
+  );
+}
+
+function SectionTitle({ children, icon }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, marginTop: 28 }}>
+      {icon && <span style={{ fontSize: 15 }}>{icon}</span>}
+      <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: T.text }}>{children}</h3>
+    </div>
+  );
+}
+
+function TextBlock({ label, value }) {
+  if (!value) return null;
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: T.textDim, marginBottom: 6 }}>{label}</div>
+      <div style={{ fontSize: 13.5, color: T.text, lineHeight: 1.75, whiteSpace: "pre-wrap" }}>{value}</div>
+    </div>
+  );
+}
+
+function RevenueChart({ fy24a, fy25a, fy25t, fy26t, height = 220 }) {
+  const data = [
+    { year: "FY24", actual: parseFloat(fy24a) || 0, target: 0 },
+    { year: "FY25", actual: parseFloat(fy25a) || 0, target: parseFloat(fy25t) || 0 },
+    { year: "FY26", actual: 0, target: parseFloat(fy26t) || 0 },
+  ];
+  if (!data.some(d => d.actual > 0 || d.target > 0)) {
+    return <div style={{ height, display: "flex", alignItems: "center", justifyContent: "center", color: T.textMuted, fontSize: 13 }}>매출 데이터를 입력하면 차트가 표시됩니다</div>;
+  }
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <BarChart data={data} barGap={4} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke={T.borderLight} />
+        <XAxis dataKey="year" tick={{ fontSize: 12, fill: T.textDim }} />
+        <YAxis tick={{ fontSize: 11, fill: T.textMuted }} />
+        <Tooltip contentStyle={{ fontSize: 13, borderRadius: 8 }} />
+        <Legend wrapperStyle={{ fontSize: 12 }} />
+        <Bar name="실적(억)" dataKey="actual" fill={T.accent} radius={[4, 4, 0, 0]} />
+        <Bar name="목표(억)" dataKey="target" fill={T.gold} radius={[4, 4, 0, 0]} />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+function SharePie({ share, name }) {
+  const s = parseFloat(share) || 0;
+  if (s <= 0) return null;
+  const data = [{ name: name || "본인", value: s }, { name: "기타", value: Math.max(100 - s, 0) }];
+  return (
+    <ResponsiveContainer width="100%" height={160}>
+      <PieChart><Pie data={data} cx="50%" cy="50%" innerRadius={35} outerRadius={60} dataKey="value" style={{ fontSize: 11 }}>
+        <Cell fill={T.accent} /><Cell fill={T.borderLight} />
+      </Pie><Tooltip /></PieChart>
+    </ResponsiveContainer>
+  );
+}
+
+function EditableTable({ columns, rows, editable, onChange }) {
+  const thS = { padding: "8px 10px", fontSize: 11, fontWeight: 700, color: T.textDim, borderBottom: "2px solid " + T.border, textAlign: "left" };
+  const tdS = { padding: "8px 10px", fontSize: 13, color: T.text, borderBottom: "1px solid " + T.borderLight };
+  const inS = { width: "100%", padding: "8px 10px", border: "none", outline: "none", fontSize: 13, color: T.text, background: "transparent", fontFamily: ff, boxSizing: "border-box" };
+  const upd = (ri, k, v) => onChange(rows.map((r, i) => i === ri ? { ...r, [k]: v } : r));
+
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 440 }}>
+        <thead><tr>
+          <th style={{ width: 30, ...thS, textAlign: "center" }}>#</th>
+          {columns.map(c => <th key={c.key} style={{ width: c.w, ...thS }}>{c.label}</th>)}
+        </tr></thead>
+        <tbody>
+          {rows.map((row, ri) => (
+            <tr key={ri} style={{ background: ri % 2 === 0 ? T.surfaceAlt : T.surface }}>
+              <td style={{ ...tdS, textAlign: "center", color: T.textMuted, fontSize: 12 }}>{ri + 1}</td>
+              {columns.map(c => (
+                <td key={c.key} style={editable ? { ...tdS, padding: 0 } : tdS}>
+                  {!editable ? (
+                    <span style={c.style || {}}>{row[c.key] || "—"}</span>
+                  ) : c.type === "select" ? (
+                    <select style={{ ...inS, cursor: "pointer" }} value={row[c.key] || ""} onChange={e => upd(ri, c.key, e.target.value)}>
+                      {c.options.map(o => <option key={o} value={o}>{o || c.placeholder || "선택"}</option>)}
+                    </select>
+                  ) : (
+                    <input style={inS} value={row[c.key] || ""} placeholder={c.placeholder || c.label} onChange={e => upd(ri, c.key, e.target.value)} />
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ProjectTable({ rows, editable = false, onChange }) {
+  const yrs = ["","2024","2025","2026","2027","2028"];
+  const mos = ["","1","2","3","4","5","6","7","8","9","10","11","12"];
+  const upd = (ri, k, v) => onChange(rows.map((r, i) => i === ri ? { ...r, [k]: v } : r));
+  const fmt = r => r.timingYear ? (r.timingMonth ? r.timingYear + "." + r.timingMonth : r.timingYear) : "—";
+  const cols = [
+    { key: "pname", label: "프로젝트명", w: "22%" },
+    { key: "client", label: "고객사", w: "15%" },
+    { key: "cert", label: "인증명", w: "17%" },
+    { key: "amount", label: "거래액(억)", w: "12%" },
+  ];
+  const thS = { padding: "8px 10px", fontSize: 11, fontWeight: 700, color: T.textDim, borderBottom: "2px solid " + T.border, textAlign: "left" };
+  const tdS = { padding: "8px 10px", fontSize: 13, color: T.text, borderBottom: "1px solid " + T.borderLight };
+  const inS = { width: "100%", padding: "8px 10px", border: "none", outline: "none", fontSize: 13, color: T.text, background: "transparent", fontFamily: ff, boxSizing: "border-box" };
+  const selS = { padding: "6px 4px", border: "none", outline: "none", fontSize: 12, color: T.text, background: "transparent", fontFamily: ff, cursor: "pointer" };
+
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 560 }}>
+        <thead><tr>
+          <th style={{ width: 30, ...thS, textAlign: "center" }}>#</th>
+          {cols.map(c => <th key={c.key} style={{ width: c.w, ...thS }}>{c.label}</th>)}
+          <th style={{ width: "20%", ...thS }}>매출 시기</th>
+        </tr></thead>
+        <tbody>{rows.map((row, ri) => (
+          <tr key={ri} style={{ background: ri % 2 === 0 ? T.surfaceAlt : T.surface }}>
+            <td style={{ ...tdS, textAlign: "center", color: T.textMuted, fontSize: 12 }}>{ri + 1}</td>
+            {cols.map(c => (
+              <td key={c.key} style={editable ? { ...tdS, padding: 0 } : tdS}>
+                {editable ? <input style={inS} value={row[c.key] || ""} placeholder={c.label} onChange={e => upd(ri, c.key, e.target.value)} /> : (row[c.key] || "—")}
+              </td>
+            ))}
+            <td style={editable ? { ...tdS, padding: 0 } : tdS}>
+              {editable ? (
+                <div style={{ display: "flex", gap: 2, padding: "4px 6px" }}>
+                  <select style={selS} value={row.timingYear || ""} onChange={e => upd(ri, "timingYear", e.target.value)}>
+                    {yrs.map(y => <option key={y} value={y}>{y || "년도"}</option>)}
+                  </select>
+                  <select style={selS} value={row.timingMonth || ""} onChange={e => upd(ri, "timingMonth", e.target.value)}>
+                    {mos.map(m => <option key={m} value={m}>{m ? m + "월" : "월"}</option>)}
+                  </select>
+                </div>
+              ) : fmt(row)}
+            </td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+
+function ClientTable({ rows, editable = false, onChange }) {
+  const levels = ["","신규","초기","발전","안정","전략적 파트너"];
+  const lc = l => l === "전략적 파트너" ? T.green : l === "안정" ? T.accent : l === "발전" ? T.gold : T.textDim;
+  const cols = [
+    { key: "cname", label: "고객사명", w: "25%", placeholder: "고객사명" },
+    { key: "level", label: "관계 수준", w: "22%", type: "select", options: levels, placeholder: "선택" },
+    { key: "contact", label: "주요 담당자", w: "23%", placeholder: "담당자명" },
+    { key: "risk", label: "주요 리스크", w: "30%", placeholder: "리스크", style: { color: T.red } },
+  ];
+  return <EditableTable columns={cols} rows={rows} editable={editable} onChange={onChange} />;
+}
+
+function CompetitorTable({ rows, editable = false, onChange }) {
+  const cols = [
+    { key: "cname", label: "경쟁사명", w: "20%", placeholder: "경쟁사명", style: { fontWeight: 600 } },
+    { key: "situation", label: "경쟁 상황 상세", w: "40%", placeholder: "가격 경쟁, 인증 범위 중복 등" },
+    { key: "countermeasure", label: "대응 전략", w: "40%", placeholder: "차별화 포인트, 대응 방안" },
+  ];
+  return <EditableTable columns={cols} rows={rows} editable={editable} onChange={onChange} />;
+}
+
+function generateSummary(p) {
+  const parts = [];
+  if (p.name && p.title) parts.push(p.name + " " + p.title);
+  if (p.role && p.segment) parts.push(p.role + " / " + p.segment + " 담당");
+  if (p.joinDate) parts.push(p.joinDate + " 입사");
+  const a = parseFloat(p.fy25Actual) || 0, t = parseFloat(p.fy25Target) || 0;
+  const p24 = parseFloat(p.fy24Actual) || 0;
+  if (a && t) {
+    const pct = ((a / t) * 100).toFixed(0);
+    const ev = pct >= 100 ? "초과 달성" : pct >= 80 ? "양호" : pct >= 50 ? "중간" : "보강 필요";
+    parts.push("FY25 " + a + "억/" + t + "억 (" + pct + "%, " + ev + ")");
+  }
+  if (p24 > 0 && a > 0) { const g = (((a - p24) / p24) * 100).toFixed(0); parts.push("YoY " + (g > 0 ? "+" : "") + g + "%"); }
+  if (p.fy26Target) parts.push("FY26 목표 " + p.fy26Target + "억");
+  if (p.sharePercent) parts.push("비중 " + p.sharePercent + "%");
+  const pc = (p.projects || []).filter(r => r.pname).length;
+  const pp = (p.pipeline || []).filter(r => r.pname).length;
+  if (pc) parts.push("프로젝트 " + pc + "건");
+  if (pp) parts.push("파이프라인 " + pp + "건");
+  if (p.strengths) parts.push(p.strengths.slice(0, 80));
+  if (p.stopDoing) parts.push("Stop: " + p.stopDoing.slice(0, 50));
+  return parts.join(" | ");
+}
+
+/* ═══ LOGIN ═══ */
+function Login({ onLogin }) {
+  const [sel, setSel] = useState("");
+  const [pw, setPw] = useState("");
+  const [err, setErr] = useState("");
+  const [setup, setSetup] = useState(false);
+  const [newPw, setNewPw] = useState("");
+  const [codes, setCodes] = useState({});
+
+  useEffect(() => { (async () => { try { const r = await sto.get(PASS_KEY); if (r && r.value) setCodes(JSON.parse(r.value)); } catch(e) {} })(); }, []);
+
+  const go = () => {
+    if (!sel) { setErr("접속자를 선택하세요"); return; }
+    if (sel === "__CD__") { pw === CD_CODE ? onLogin({ role: "cd", idx: -1, uname: "Commercial Director" }) : setErr("패스코드 오류"); return; }
+    if (sel === "__ADMIN__") { pw === ADMIN_CODE ? onLogin({ role: "admin", idx: -1, uname: "Admin" }) : setErr("패스코드 오류"); return; }
+    const idx = TEAM_DATA.findIndex(t => t.name === sel);
+    if (!codes[sel]) { setSetup(true); return; }
+    pw === codes[sel] ? onLogin({ role: "sam", idx, uname: sel }) : setErr("패스코드 오류");
+  };
+
+  const doSetup = async () => {
+    if (newPw.length < 4) { setErr("4자리 이상"); return; }
+    const u = { ...codes, [sel]: newPw };
+    try { await sto.set(PASS_KEY, JSON.stringify(u)); setCodes(u); onLogin({ role: "sam", idx: TEAM_DATA.findIndex(t => t.name === sel), uname: sel }); } catch(e) { setErr("저장 실패"); }
+  };
+
+  const is_ = { width: "100%", padding: "11px 14px", borderRadius: 8, fontSize: 14, border: "1px solid " + T.border, outline: "none", fontFamily: ff, boxSizing: "border-box", color: T.text, background: T.surface };
+
+  return (
+    <div style={{ minHeight: "100vh", background: T.bg, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: ff }}>
+      <div style={{ width: 380, background: T.surface, borderRadius: 14, border: "1px solid " + T.border, padding: 40, boxShadow: "0 4px 24px rgba(0,0,0,0.06)" }}>
+        <div style={{ textAlign: "center", marginBottom: 32 }}>
+          <div style={{ width: 48, height: 48, borderRadius: 10, background: T.nav, display: "inline-flex", alignItems: "center", justifyContent: "center", marginBottom: 16 }}><span style={{ fontSize: 22, color: "#fff" }}>C</span></div>
+          <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: T.text }}>CU Commercial</h1>
+          <p style={{ margin: "6px 0 0", fontSize: 13, color: T.textDim }}>Team Briefing System</p>
+        </div>
+        {!setup ? (
+          <div>
+            <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: T.textDim, marginBottom: 6 }}>접속자 선택</label>
+            <select value={sel} onChange={e => { setSel(e.target.value); setErr(""); }} style={{ ...is_, marginBottom: 16, cursor: "pointer" }}>
+              <option value="">선택하세요</option>
+              <optgroup label="Director"><option value="__CD__">Commercial Director</option></optgroup>
+              <optgroup label="팀원">{TEAM_DATA.map(m => <option key={m.name} value={m.name}>{m.name} {m.title} {m.role} ({m.segment})</option>)}</optgroup>
+              <optgroup label="기타"><option value="__ADMIN__">관리자</option></optgroup>
+            </select>
+            <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: T.textDim, marginBottom: 6 }}>패스코드</label>
+            <input type="password" value={pw} onChange={e => { setPw(e.target.value); setErr(""); }} placeholder="패스코드" onKeyDown={e => e.key === "Enter" && go()} style={{ ...is_, marginBottom: 8 }} />
+            {sel && !["__CD__","__ADMIN__"].includes(sel) && !codes[sel] && <p style={{ fontSize: 12, color: T.accent, margin: "0 0 8px" }}>첫 접속 시 패스코드 설정</p>}
+            {err && <p style={{ fontSize: 13, color: T.red, margin: "0 0 8px" }}>{err}</p>}
+            <button onClick={go} style={{ width: "100%", padding: 13, borderRadius: 8, border: "none", background: T.nav, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer", marginTop: 8 }}>로그인</button>
+          </div>
+        ) : (
+          <div>
+            <div style={{ padding: 14, borderRadius: 10, background: T.accentLight, marginBottom: 16 }}>
+              <p style={{ margin: 0, fontSize: 13, color: T.accent, fontWeight: 600 }}>{sel}님 첫 접속 — 패스코드 설정</p>
+            </div>
+            <input type="password" value={newPw} onChange={e => { setNewPw(e.target.value); setErr(""); }} placeholder="새 패스코드 (4자리+)" onKeyDown={e => e.key === "Enter" && doSetup()} style={{ ...is_, marginBottom: 8 }} />
+            {err && <p style={{ fontSize: 13, color: T.red, margin: "0 0 8px" }}>{err}</p>}
+            <button onClick={doSetup} style={{ width: "100%", padding: 13, borderRadius: 8, border: "none", background: T.nav, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>설정 후 입장</button>
+            <button onClick={() => setSetup(false)} style={{ width: "100%", padding: 11, borderRadius: 8, border: "1px solid " + T.border, background: "transparent", color: T.textDim, fontSize: 13, cursor: "pointer", marginTop: 8 }}>돌아가기</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ═══ PROFILE VIEW ═══ */
+function ProfileView({ p }) {
+  const t = parseFloat(p.fy25Target) || 0, a = parseFloat(p.fy25Actual) || 0;
+  const pct = t > 0 ? ((a / t) * 100).toFixed(0) : null;
+
+  return (
+    <div style={{ background: T.surface, borderRadius: 12, border: "1px solid " + T.border, overflow: "hidden" }}>
+      <div style={{ padding: "20px 32px", background: "linear-gradient(135deg, #1B2A4A, #2D3F66)", color: "#fff" }}>
+        <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", color: "rgba(255,255,255,0.5)", marginBottom: 8 }}>EXECUTIVE SUMMARY</div>
+        <div style={{ fontSize: 13.5, lineHeight: 1.8, color: "rgba(255,255,255,0.9)" }}>{generateSummary(p)}</div>
+      </div>
+      <div style={{ padding: "24px 32px 18px", borderBottom: "1px solid " + T.borderLight }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+          <div style={{ width: 52, height: 52, borderRadius: "50%", background: T.nav, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, fontWeight: 800, color: "#fff" }}>{(p.name || "?")[0]}</div>
+          <div style={{ flex: 1 }}>
+            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: T.text }}>{p.name || "미입력"}</h2>
+            <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
+              <Tag>{p.title || "—"}</Tag>
+              {p.role && <Tag color={T.purple} bg={T.purpleLight}>{p.role}</Tag>}
+              <Tag color={T.gold} bg={T.goldLight}>{p.segment || "—"}</Tag>
+              {p.joinDate && <span style={{ fontSize: 12, color: T.textMuted }}>입사 {p.joinDate}</span>}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style={{ padding: "20px 32px 32px" }}>
+        <SectionTitle icon="📊">매출 현황</SectionTitle>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 20 }}>
+          <KPI label="FY24 실적" value={(p.fy24Actual || "—") + "억"} />
+          <KPI label="FY25 실적" value={(p.fy25Actual || "—") + "억"} />
+          <KPI label="FY25 목표" value={(p.fy25Target || "—") + "억"} color={T.gold} />
+          <KPI label="FY26 목표" value={(p.fy26Target || "—") + "억"} color={T.gold} />
+          {pct && <KPI label="달성률" value={pct + "%"} color={pct >= 100 ? T.green : pct >= 70 ? T.gold : T.red} />}
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: p.sharePercent ? "2fr 1fr" : "1fr", gap: 16 }}>
+          <div style={{ background: T.surfaceAlt, borderRadius: 10, padding: "16px 12px", border: "1px solid " + T.borderLight }}>
+            <RevenueChart fy24a={p.fy24Actual} fy25a={p.fy25Actual} fy25t={p.fy25Target} fy26t={p.fy26Target} />
+          </div>
+          {p.sharePercent && <div style={{ background: T.surfaceAlt, borderRadius: 10, padding: "16px 12px", border: "1px solid " + T.borderLight }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: T.textDim, textAlign: "center", marginBottom: 4 }}>전체 대비 비중</div>
+            <SharePie share={p.sharePercent} name={p.name} />
+          </div>}
+        </div>
+
+        <SectionTitle icon="🎯">주요 프로젝트 Top 5</SectionTitle>
+        {p.projects && p.projects.some(r => r.pname)
+          ? <ProjectTable rows={p.projects.filter(r => r.pname)} />
+          : <div style={{ padding: 16, color: T.textMuted, fontSize: 13, background: T.surfaceAlt, borderRadius: 10 }}>입력된 프로젝트가 없습니다</div>}
+
+        <SectionTitle icon="📈">파이프라인 Top 5</SectionTitle>
+        {p.pipeline && p.pipeline.some(r => r.pname)
+          ? <ProjectTable rows={p.pipeline.filter(r => r.pname)} />
+          : <div style={{ padding: 16, color: T.textMuted, fontSize: 13, background: T.surfaceAlt, borderRadius: 10 }}>입력된 파이프라인이 없습니다</div>}
+
+        <SectionTitle icon="🏢">주요 고객사</SectionTitle>
+        {p.clients && p.clients.some(r => r.cname)
+          ? <ClientTable rows={p.clients.filter(r => r.cname)} />
+          : <div style={{ padding: 16, color: T.textMuted, fontSize: 13, background: T.surfaceAlt, borderRadius: 10 }}>입력된 고객사가 없습니다</div>}
+
+        <SectionTitle icon="⚔️">주요 경쟁사</SectionTitle>
+        {p.competitors && p.competitors.some(r => r.cname)
+          ? <CompetitorTable rows={p.competitors.filter(r => r.cname)} />
+          : <div style={{ padding: 16, color: T.textMuted, fontSize: 13, background: T.surfaceAlt, borderRadius: 10 }}>입력된 경쟁사가 없습니다</div>}
+
+        <SectionTitle icon="🔭">향후 전망</SectionTitle>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+          <div style={{ padding: 16, background: T.surfaceAlt, borderRadius: 10, border: "1px solid " + T.borderLight }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: T.accent, marginBottom: 8 }}>단기 (1년)</div>
+            <div style={{ fontSize: 13, lineHeight: 1.75, whiteSpace: "pre-wrap", color: p.outlook1y ? T.text : T.textMuted }}>{p.outlook1y || "미입력"}</div>
+          </div>
+          <div style={{ padding: 16, background: T.surfaceAlt, borderRadius: 10, border: "1px solid " + T.borderLight }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: T.purple, marginBottom: 8 }}>중기 (3년)</div>
+            <div style={{ fontSize: 13, lineHeight: 1.75, whiteSpace: "pre-wrap", color: p.outlook3y ? T.text : T.textMuted }}>{p.outlook3y || "미입력"}</div>
+          </div>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginTop: 24 }}>
+          <div>
+            <TextBlock label="이슈 / 리스크" value={p.issues} />
+            {!p.issues && <div style={{ marginBottom: 16 }}><div style={{ fontSize: 12, fontWeight: 700, color: T.textDim, marginBottom: 6 }}>이슈 / 리스크</div><div style={{ fontSize: 13, color: T.textMuted }}>미입력</div></div>}
+            <TextBlock label="강점 / 전문성" value={p.strengths} />
+            {!p.strengths && <div style={{ marginBottom: 16 }}><div style={{ fontSize: 12, fontWeight: 700, color: T.textDim, marginBottom: 6 }}>강점 / 전문성</div><div style={{ fontSize: 13, color: T.textMuted }}>미입력</div></div>}
+          </div>
+          <div>
+            <TextBlock label="커뮤니케이션 스타일" value={p.commStyle} />
+            {!p.commStyle && <div style={{ marginBottom: 16 }}><div style={{ fontSize: 12, fontWeight: 700, color: T.textDim, marginBottom: 6 }}>커뮤니케이션 스타일</div><div style={{ fontSize: 13, color: T.textMuted }}>미입력</div></div>}
+            <TextBlock label="CD 참고사항" value={p.cdNote} />
+            {!p.cdNote && <div style={{ marginBottom: 16 }}><div style={{ fontSize: 12, fontWeight: 700, color: T.textDim, marginBottom: 6 }}>CD 참고사항</div><div style={{ fontSize: 13, color: T.textMuted }}>미입력</div></div>}
+          </div>
+        </div>
+
+        <SectionTitle icon="🛑">Stop Doing (중단/축소 대상)</SectionTitle>
+        <div style={{ padding: 16, background: p.stopDoing ? T.redLight : T.surfaceAlt, borderRadius: 10, border: p.stopDoing ? "1px solid " + T.red + "22" : "1px solid " + T.borderLight, fontSize: 13, lineHeight: 1.75, whiteSpace: "pre-wrap", color: p.stopDoing ? T.text : T.textMuted }}>
+          {p.stopDoing || "미입력"}
+        </div>
+
+        <SectionTitle icon="📝">업무상 건의 및 요청사항</SectionTitle>
+        <div style={{ padding: 16, background: T.surfaceAlt, borderRadius: 10, border: "1px solid " + T.borderLight, fontSize: 13, lineHeight: 1.75, whiteSpace: "pre-wrap", color: p.requests ? T.text : T.textMuted }}>
+          {p.requests || "미입력"}
+        </div>
+
+        <SectionTitle icon="🙋">본인 소개</SectionTitle>
+        <div style={{ padding: 16, background: T.surfaceAlt, borderRadius: 10, border: "1px solid " + T.borderLight, fontSize: 13, lineHeight: 1.75, whiteSpace: "pre-wrap", color: p.selfIntro ? T.text : T.textMuted }}>
+          {p.selfIntro || "미입력"}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── Shared Field wrapper (must be outside SAMView to prevent remount) ── */
+const fieldStyle = { marginBottom: 16 };
+const labelStyle = { display: "block", fontSize: 13, fontWeight: 600, color: T.text, marginBottom: 5 };
+const inputStyle = { width: "100%", padding: "10px 14px", borderRadius: 8, border: "1px solid " + T.border, fontSize: 14, color: T.text, outline: "none", fontFamily: ff, boxSizing: "border-box" };
+const taStyle = { ...inputStyle, resize: "vertical" };
+const selFormStyle = { ...inputStyle, cursor: "pointer", background: T.surface };
+
+function Field({ label, children }) {
+  return (
+    <div style={fieldStyle}>
+      <label style={labelStyle}>{label}</label>
+      {children}
+    </div>
+  );
+}
+
+const JOIN_YEARS = ["","2015","2016","2017","2018","2019","2020","2021","2022","2023","2024","2025","2026"];
+const JOIN_MONTHS = ["","1","2","3","4","5","6","7","8","9","10","11","12"];
+
+function JoinDatePicker({ value, onChange }) {
+  const parts = (value || "").split(".");
+  const yr = parts[0] || "";
+  const mo = parts[1] || "";
+  const update = (y, m) => {
+    if (!y) { onChange(""); return; }
+    onChange(m ? y + "." + m.padStart(2, "0") : y);
+  };
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      <select style={selFormStyle} value={yr} onChange={e => update(e.target.value, mo)}>
+        {JOIN_YEARS.map(y => <option key={y} value={y}>{y ? y + "년" : "년도 선택"}</option>)}
+      </select>
+      <select style={selFormStyle} value={mo ? String(parseInt(mo)) : ""} onChange={e => update(yr, e.target.value)}>
+        {JOIN_MONTHS.map(m => <option key={m} value={m}>{m ? m + "월" : "월 선택"}</option>)}
+      </select>
+    </div>
+  );
+}
+
+/* ═══ SAM VIEW ═══ */
+function SAMView({ idx, uname, profiles, setProfiles, onSave, onLogout }) {
+  const [tab, setTab] = useState("form");
+  const p = profiles[idx] || makeEmpty();
+
+  const set = (k, v) => {
+    const u = [...profiles];
+    u[idx] = { ...u[idx], [k]: v };
+    setProfiles(u);
+  };
+
+  const save = () => {
+    const u = [...profiles];
+    u[idx] = { ...u[idx], lastUpdated: new Date().toLocaleString("ko-KR") };
+    setProfiles(u);
+    onSave(u);
+  };
+
+  return (
+    <div style={{ minHeight: "100vh", background: T.bg, fontFamily: ff }}>
+      <div style={{ position: "sticky", top: 0, zIndex: 100, background: T.surface, borderBottom: "1px solid " + T.border, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 24px", height: 52 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ width: 28, height: 28, borderRadius: 6, background: T.nav, display: "flex", alignItems: "center", justifyContent: "center" }}><span style={{ color: "#fff", fontSize: 12, fontWeight: 800 }}>C</span></div>
+          <span style={{ fontSize: 14, fontWeight: 700 }}>내 브리핑 카드</span>
+          <Tag color={T.purple} bg={T.purpleLight}>{uname}</Tag>
+        </div>
+        <div style={{ display: "flex", gap: 6 }}>
+          <button onClick={() => setTab("form")} style={{ padding: "6px 16px", borderRadius: 6, border: "none", cursor: "pointer", background: tab === "form" ? T.nav : "transparent", color: tab === "form" ? "#fff" : T.textDim, fontSize: 13, fontWeight: 600 }}>입력</button>
+          <button onClick={() => setTab("preview")} style={{ padding: "6px 16px", borderRadius: 6, border: "none", cursor: "pointer", background: tab === "preview" ? T.nav : "transparent", color: tab === "preview" ? "#fff" : T.textDim, fontSize: 13, fontWeight: 600 }}>미리보기</button>
+          <button onClick={onLogout} style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid " + T.border, background: "transparent", color: T.textDim, fontSize: 12, cursor: "pointer", marginLeft: 8 }}>로그아웃</button>
+        </div>
+      </div>
+      {tab === "preview" ? <div style={{ maxWidth: 900, margin: "0 auto", padding: "28px 20px" }}><ProfileView p={p} /></div> : (
+        <div style={{ maxWidth: 700, margin: "0 auto", padding: "28px 20px 80px" }}>
+          <SectionTitle icon="👤">개인 정보</SectionTitle>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <Field label="이름"><input style={inputStyle} value={p.name || ""} placeholder="이름" onChange={e => set("name", e.target.value)} /></Field>
+            <Field label="직급"><input style={inputStyle} value={p.title || ""} placeholder="부장/차장" onChange={e => set("title", e.target.value)} /></Field>
+            <Field label="직책"><input style={inputStyle} value={p.role || ""} placeholder="SAM/NAM" onChange={e => set("role", e.target.value)} /></Field>
+            <Field label="입사일"><JoinDatePicker value={p.joinDate} onChange={v => set("joinDate", v)} /></Field>
+          </div>
+          <Field label="세그먼트"><input style={inputStyle} value={p.segment || ""} placeholder="HOCO/INDU" onChange={e => set("segment", e.target.value)} /></Field>
+          <Field label="강점/전문성"><textarea style={taStyle} value={p.strengths || ""} placeholder="핵심 역량" rows={3} onChange={e => set("strengths", e.target.value)} /></Field>
+          <Field label="커뮤니케이션 스타일"><textarea style={taStyle} value={p.commStyle || ""} placeholder="선호 방식" rows={2} onChange={e => set("commStyle", e.target.value)} /></Field>
+          <Field label="CD 참고사항"><textarea style={taStyle} value={p.cdNote || ""} placeholder="참고사항" rows={2} onChange={e => set("cdNote", e.target.value)} /></Field>
+
+          <SectionTitle icon="💰">매출 현황</SectionTitle>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <Field label="FY24 실적(억)"><input style={inputStyle} value={p.fy24Actual || ""} placeholder="12.5" onChange={e => set("fy24Actual", e.target.value)} /></Field>
+            <Field label="FY25 실적(억)"><input style={inputStyle} value={p.fy25Actual || ""} placeholder="8.5" onChange={e => set("fy25Actual", e.target.value)} /></Field>
+            <Field label="FY25 목표(억)"><input style={inputStyle} value={p.fy25Target || ""} placeholder="14" onChange={e => set("fy25Target", e.target.value)} /></Field>
+            <Field label="FY26 목표(억)"><input style={inputStyle} value={p.fy26Target || ""} placeholder="18" onChange={e => set("fy26Target", e.target.value)} /></Field>
+          </div>
+          <Field label="전체 대비 비중(%)"><input style={inputStyle} value={p.sharePercent || ""} placeholder="12" onChange={e => set("sharePercent", e.target.value)} /></Field>
+          <div style={{ background: T.surfaceAlt, borderRadius: 10, padding: "16px 12px", border: "1px solid " + T.borderLight, marginBottom: 8 }}>
+            <RevenueChart fy24a={p.fy24Actual} fy25a={p.fy25Actual} fy25t={p.fy25Target} fy26t={p.fy26Target} height={180} />
+          </div>
+
+          <SectionTitle icon="🔭">향후 전망</SectionTitle>
+          <Field label="단기 (1년 이내)"><textarea style={taStyle} value={p.outlook1y || ""} placeholder="단기 시장 동향" rows={3} onChange={e => set("outlook1y", e.target.value)} /></Field>
+          <Field label="중기 (3년 이내)"><textarea style={taStyle} value={p.outlook3y || ""} placeholder="중기 구조 변화" rows={3} onChange={e => set("outlook3y", e.target.value)} /></Field>
+
+          <SectionTitle icon="🎯">주요 프로젝트 Top 5</SectionTitle>
+          <ProjectTable rows={p.projects} editable onChange={v => set("projects", v)} />
+          <SectionTitle icon="📈">파이프라인 Top 5</SectionTitle>
+          <ProjectTable rows={p.pipeline} editable onChange={v => set("pipeline", v)} />
+          <SectionTitle icon="🏢">주요 고객사</SectionTitle>
+          <ClientTable rows={p.clients} editable onChange={v => set("clients", v)} />
+          <SectionTitle icon="⚔️">주요 경쟁사</SectionTitle>
+          <CompetitorTable rows={p.competitors} editable onChange={v => set("competitors", v)} />
+
+          <Field label="이슈 / 리스크"><textarea style={taStyle} value={p.issues || ""} placeholder="주요 이슈" rows={3} onChange={e => set("issues", e.target.value)} /></Field>
+          <SectionTitle icon="🛑">Stop Doing</SectionTitle>
+          <Field label="중단/축소 대상"><textarea style={taStyle} value={p.stopDoing || ""} placeholder="전략과 맞지 않는 활동" rows={3} onChange={e => set("stopDoing", e.target.value)} /></Field>
+          <SectionTitle icon="📝">건의 및 요청사항</SectionTitle>
+          <Field label="요청사항"><textarea style={taStyle} value={p.requests || ""} placeholder="조직/리소스" rows={4} onChange={e => set("requests", e.target.value)} /></Field>
+          <SectionTitle icon="🙋">본인 소개</SectionTitle>
+          <Field label="자유 기술"><textarea style={taStyle} value={p.selfIntro || ""} placeholder="경력, 관심사" rows={5} onChange={e => set("selfIntro", e.target.value)} /></Field>
+
+          <button onClick={save} style={{ width: "100%", padding: 15, borderRadius: 10, border: "none", background: T.nav, color: "#fff", fontSize: 16, fontWeight: 700, cursor: "pointer", marginTop: 12 }}>저장하기</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ═══ DASHBOARD ═══ */
+function Dashboard({ profiles, onLogout, isAdmin, setProfiles, onSave }) {
+  const [view, setView] = useState("overview");
+  const [detailIdx, setDetailIdx] = useState(null);
+
+  const agg = useMemo(() => {
+    const fy24 = profiles.reduce((s, p) => s + (parseFloat(p.fy24Actual) || 0), 0);
+    const fy25a = profiles.reduce((s, p) => s + (parseFloat(p.fy25Actual) || 0), 0);
+    const fy25t = profiles.reduce((s, p) => s + (parseFloat(p.fy25Target) || 0), 0);
+    const fy26t = profiles.reduce((s, p) => s + (parseFloat(p.fy26Target) || 0), 0);
+    const filled = profiles.filter(p => p.lastUpdated).length;
+    const pct25 = fy25t > 0 ? ((fy25a / fy25t) * 100).toFixed(0) : "—";
+    const totalProj = profiles.reduce((s, p) => s + (p.projects || []).filter(r => r.pname).length, 0);
+    const totalPipe = profiles.reduce((s, p) => s + (p.pipeline || []).filter(r => r.pname).length, 0);
+    const segMap = {};
+    profiles.forEach(p => {
+      const seg = (p.segment || "기타").split(" - ")[0].trim();
+      if (!segMap[seg]) segMap[seg] = { fy24: 0, fy25a: 0, fy25t: 0, fy26t: 0, count: 0 };
+      segMap[seg].fy24 += parseFloat(p.fy24Actual) || 0;
+      segMap[seg].fy25a += parseFloat(p.fy25Actual) || 0;
+      segMap[seg].fy25t += parseFloat(p.fy25Target) || 0;
+      segMap[seg].fy26t += parseFloat(p.fy26Target) || 0;
+      segMap[seg].count++;
+    });
+    const sharePie = profiles.filter(p => parseFloat(p.sharePercent) > 0).map(p => ({ name: p.name, value: parseFloat(p.sharePercent) }));
+    const rest = Math.max(100 - sharePie.reduce((s, x) => s + x.value, 0), 0);
+    if (rest > 0 && sharePie.length > 0) sharePie.push({ name: "기타", value: rest });
+    return { fy24, fy25a, fy25t, fy26t, filled, pct25, segMap, totalProj, totalPipe, sharePie };
+  }, [profiles]);
+
+  const openD = i => { setDetailIdx(i); setView("detail"); };
+  const back = () => { setView("overview"); setDetailIdx(null); };
+
+  return (
+    <div style={{ minHeight: "100vh", background: T.bg, fontFamily: ff }}>
+      <div className="no-print" style={{ position: "fixed", left: 0, top: 0, width: 220, height: "100vh", background: T.nav, padding: "20px 0", overflowY: "auto", zIndex: 100 }}>
+        <div style={{ padding: "0 20px 18px", borderBottom: "1px solid rgba(255,255,255,0.08)", marginBottom: 8 }}>
+          <span style={{ fontSize: 13, fontWeight: 700, color: "#fff" }}>CU Commercial</span>
+          <div style={{ fontSize: 11, color: T.navText }}>Team Briefing</div>
+        </div>
+        <button onClick={back} style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", padding: "10px 20px", border: "none", cursor: "pointer", background: view === "overview" ? "rgba(255,255,255,0.08)" : "transparent", borderLeft: view === "overview" ? "3px solid #fff" : "3px solid transparent", color: view === "overview" ? "#fff" : T.navText, fontSize: 12, fontWeight: 700 }}>
+          📊 전체 대시보드
+        </button>
+        <div style={{ padding: "12px 20px 6px", fontSize: 10, fontWeight: 700, color: "rgba(255,255,255,0.3)", letterSpacing: "0.08em" }}>MEMBERS</div>
+        {profiles.map((p, i) => (
+          <button key={i} onClick={() => openD(i)} style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", padding: "8px 20px", border: "none", cursor: "pointer", background: view === "detail" && detailIdx === i ? "rgba(255,255,255,0.08)" : "transparent", borderLeft: view === "detail" && detailIdx === i ? "3px solid #fff" : "3px solid transparent" }}>
+            <div style={{ width: 24, height: 24, borderRadius: "50%", background: p.lastUpdated ? "rgba(255,255,255,0.15)" : "rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 700, color: p.lastUpdated ? "#fff" : "rgba(255,255,255,0.3)" }}>{(p.name || String(i + 1))[0]}</div>
+            <div style={{ textAlign: "left" }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: p.lastUpdated ? "#fff" : T.navText }}>{p.name || "담당자"}</div>
+              <div style={{ fontSize: 10, color: "rgba(255,255,255,0.35)" }}>{p.role}</div>
+            </div>
+          </button>
+        ))}
+      </div>
+
+      <div className="no-print" style={{ position: "fixed", top: 0, left: 220, right: 0, height: 52, background: T.surface, borderBottom: "1px solid " + T.border, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 24px", zIndex: 200 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          {view === "detail" && <button onClick={back} style={{ padding: "4px 10px", borderRadius: 6, border: "1px solid " + T.border, background: "transparent", color: T.textDim, fontSize: 12, cursor: "pointer" }}>← 전체</button>}
+          <span style={{ fontSize: 14, fontWeight: 700 }}>{view === "overview" ? "전체 대시보드" : (profiles[detailIdx] || {}).name}</span>
+          <Tag color={isAdmin ? T.purple : T.green} bg={isAdmin ? T.purpleLight : T.greenLight}>{isAdmin ? "Admin" : "CD"}</Tag>
+        </div>
+        <div style={{ display: "flex", gap: 6 }}>
+          <button onClick={() => window.print()} style={{ padding: "7px 16px", borderRadius: 7, border: "1px solid " + T.border, background: T.surface, color: T.text, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>PDF</button>
+          <button onClick={onLogout} style={{ padding: "7px 12px", borderRadius: 7, border: "1px solid " + T.border, background: "transparent", color: T.textDim, fontSize: 12, cursor: "pointer" }}>로그아웃</button>
+        </div>
+      </div>
+
+      <div style={{ marginLeft: 220, paddingTop: 52 }}>
+        {view === "overview" ? (
+          <div style={{ padding: "28px 32px" }}>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 24 }}>
+              <KPI label="총 인원" value={profiles.length + "명"} sub={agg.filled + "명 입력"} />
+              <KPI label="FY24 실적" value={agg.fy24.toFixed(1) + "억"} />
+              <KPI label="FY25 실적" value={agg.fy25a.toFixed(1) + "억"} />
+              <KPI label="FY25 목표" value={agg.fy25t.toFixed(1) + "억"} color={T.gold} />
+              <KPI label="달성률" value={agg.pct25 === "—" ? "—" : agg.pct25 + "%"} color={parseFloat(agg.pct25) >= 100 ? T.green : parseFloat(agg.pct25) >= 70 ? T.gold : T.red} />
+              <KPI label="FY26 목표" value={agg.fy26t.toFixed(1) + "억"} color={T.gold} />
+              <KPI label="프로젝트" value={agg.totalProj + "건"} color={T.purple} />
+              <KPI label="파이프라인" value={agg.totalPipe + "건"} color={T.purple} />
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 24 }}>
+              <div style={{ background: T.surface, borderRadius: 12, border: "1px solid " + T.border, padding: 20 }}>
+                <h3 style={{ margin: "0 0 16px", fontSize: 14, fontWeight: 700 }}>매출 추이</h3>
+                <ResponsiveContainer width="100%" height={220}>
+                  <BarChart data={[{ year: "FY24", actual: agg.fy24, target: 0 }, { year: "FY25", actual: agg.fy25a, target: agg.fy25t }, { year: "FY26", actual: 0, target: agg.fy26t }]} barGap={4}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={T.borderLight} /><XAxis dataKey="year" tick={{ fontSize: 12 }} /><YAxis tick={{ fontSize: 11 }} />
+                    <Tooltip /><Legend wrapperStyle={{ fontSize: 12 }} />
+                    <Bar name="실적(억)" dataKey="actual" fill={T.accent} radius={[4,4,0,0]} />
+                    <Bar name="목표(억)" dataKey="target" fill={T.gold} radius={[4,4,0,0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <div style={{ background: T.surface, borderRadius: 12, border: "1px solid " + T.border, padding: 20 }}>
+                <h3 style={{ margin: "0 0 12px", fontSize: 14, fontWeight: 700 }}>담당자별 비중</h3>
+                {agg.sharePie.length > 0 ? (
+                  <ResponsiveContainer width="100%" height={220}>
+                    <PieChart><Pie data={agg.sharePie} cx="50%" cy="50%" outerRadius={80} innerRadius={40} dataKey="value" style={{ fontSize: 10 }}>
+                      {agg.sharePie.map((_, i) => <Cell key={i} fill={PC[i % PC.length]} />)}
+                    </Pie><Tooltip /></PieChart>
+                  </ResponsiveContainer>
+                ) : <div style={{ height: 220, display: "flex", alignItems: "center", justifyContent: "center", color: T.textMuted, fontSize: 13 }}>비중 데이터 대기 중</div>}
+              </div>
+            </div>
+
+            <div style={{ background: T.surface, borderRadius: 12, border: "1px solid " + T.border, padding: 20, marginBottom: 24, overflowX: "auto" }}>
+              <h3 style={{ margin: "0 0 16px", fontSize: 14, fontWeight: 700 }}>사업부별 요약</h3>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead><tr>{["사업부","인원","FY24","FY25실적","FY25목표","달성률","FY26목표"].map(h => <th key={h} style={{ padding: "10px 12px", fontSize: 11, fontWeight: 700, color: T.textDim, borderBottom: "2px solid " + T.border, textAlign: "left" }}>{h}</th>)}</tr></thead>
+                <tbody>
+                  {Object.entries(agg.segMap).map(([seg, v], i) => {
+                    const sp = v.fy25t > 0 ? ((v.fy25a / v.fy25t) * 100).toFixed(0) : "—";
+                    return <tr key={seg} style={{ background: i % 2 === 0 ? T.surfaceAlt : T.surface }}>
+                      <td style={{ padding: "10px 12px", fontSize: 13, fontWeight: 600 }}>{seg}</td>
+                      <td style={{ padding: "10px 12px", fontSize: 13 }}>{v.count}</td>
+                      <td style={{ padding: "10px 12px", fontSize: 13 }}>{v.fy24.toFixed(1)}</td>
+                      <td style={{ padding: "10px 12px", fontSize: 13 }}>{v.fy25a.toFixed(1)}</td>
+                      <td style={{ padding: "10px 12px", fontSize: 13, color: T.gold, fontWeight: 600 }}>{v.fy25t.toFixed(1)}</td>
+                      <td style={{ padding: "10px 12px", fontSize: 13, fontWeight: 700, color: parseFloat(sp) >= 100 ? T.green : parseFloat(sp) >= 70 ? T.gold : T.red }}>{sp === "—" ? "—" : sp + "%"}</td>
+                      <td style={{ padding: "10px 12px", fontSize: 13, color: T.gold }}>{v.fy26t.toFixed(1)}</td>
+                    </tr>;
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <h3 style={{ margin: "0 0 16px", fontSize: 14, fontWeight: 700 }}>팀원별 요약</h3>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 14 }}>
+              {profiles.map((p, i) => {
+                const t25 = parseFloat(p.fy25Target) || 0, a25 = parseFloat(p.fy25Actual) || 0;
+                const pv = t25 > 0 ? ((a25 / t25) * 100).toFixed(0) : "—";
+                return (
+                  <div key={i} onClick={() => openD(i)} style={{ background: T.surface, borderRadius: 10, border: "1px solid " + T.border, padding: "18px 20px", cursor: "pointer" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                      <div style={{ width: 36, height: 36, borderRadius: "50%", background: T.nav, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 700, color: "#fff" }}>{(p.name || "?")[0]}</div>
+                      <div><div style={{ fontSize: 14, fontWeight: 700 }}>{p.name || "미입력"}</div><div style={{ fontSize: 11, color: T.textDim }}>{p.role} {p.segment}</div></div>
+                    </div>
+                    <div style={{ display: "flex", gap: 12, fontSize: 12 }}>
+                      <span>FY25 <strong style={{ color: T.accent }}>{a25 || "—"}</strong>/<strong style={{ color: T.gold }}>{t25 || "—"}</strong></span>
+                      {pv !== "—" && <span style={{ color: parseFloat(pv) >= 100 ? T.green : parseFloat(pv) >= 70 ? T.gold : T.red, fontWeight: 700 }}>{pv}%</span>}
+                    </div>
+                    {!p.lastUpdated && <div style={{ marginTop: 6, fontSize: 11, color: T.textMuted }}>미입력</div>}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div style={{ padding: "28px 32px", maxWidth: 960 }}>
+            <ProfileView p={profiles[detailIdx]} />
+          </div>
+        )}
+      </div>
+      <style>{"\n@media print { .no-print { display: none !important; } }\n"}</style>
+    </div>
+  );
+}
+
+/* ═══ APP ═══ */
+function App() {
+  const [user, setUser] = useState(null);
+  const [profiles, setProfiles] = useState(seedAll([0,0,0,0,0,0,0,0,0,0,0,0,0].map(() => makeEmpty())));
+  const [loaded, setLoaded] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  useEffect(() => { (async () => { try { const r = await sto.get(STORAGE_KEY); if (r && r.value) { const d = JSON.parse(r.value); if (Array.isArray(d)) setProfiles(seedAll(d.map(x => x ? { ...makeEmpty(), ...x } : makeEmpty()))); } } catch(e) {} setLoaded(true); })(); }, []);
+
+  const showToast = m => { setToast(m); setTimeout(() => setToast(null), 2500); };
+  const save = async data => { try { await sto.set(STORAGE_KEY, JSON.stringify(data)); setProfiles(data); showToast("저장 완료"); } catch(e) { showToast("저장 실패"); } };
+
+  if (!loaded) return <div style={{ minHeight: "100vh", background: T.bg, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: ff, color: T.textDim }}>로딩 중...</div>;
+
+  return (
+    <div>
+      {toast && <div style={{ position: "fixed", top: 16, right: 16, zIndex: 9999, padding: "12px 20px", borderRadius: 8, background: T.surface, border: "1px solid " + T.border, fontSize: 14, fontWeight: 600, fontFamily: ff, boxShadow: "0 4px 16px rgba(0,0,0,0.1)" }}>{toast}</div>}
+      {!user ? <Login onLogin={setUser} /> : user.role === "sam" ? <SAMView idx={user.idx} uname={user.uname} profiles={profiles} setProfiles={setProfiles} onSave={save} onLogout={() => setUser(null)} /> : <Dashboard profiles={profiles} onLogout={() => setUser(null)} isAdmin={user.role === "admin"} setProfiles={setProfiles} onSave={save} />}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));
+</script>
+</body>
+</html>
